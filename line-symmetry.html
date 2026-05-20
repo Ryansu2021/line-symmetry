@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>線對稱探索家</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<style>*{margin:0;padding:0;box-sizing:border-box}body{font-family:'Noto Sans TC','Helvetica Neue',sans-serif}button{font-family:inherit}</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const { useState, useRef, useEffect, useCallback } = React;
+const COLORS = {
+  bg: "#f0f4f8",
+  card: "#ffffff",
+  accent: "#0d9668",
+  accentDim: "#0d966822",
+  warm: "#e53e3e",
+  warmDim: "#e53e3e18",
+  blue: "#2b6cb0",
+  blueDim: "#2b6cb018",
+  yellow: "#b7791f",
+  text: "#1a202c",
+  textDim: "#64748b",
+  gridLine: "#e2e8f0",
+  symLine: "#c026d3",
+  symLineDim: "#c026d322",
+  svgBg: "#fafbfd",
+  border: "#e2e8f0"
+};
+const GRID = 20;
+const snap = (v) => Math.round(v / GRID) * GRID;
+const svgStyle = { background: COLORS.svgBg, borderRadius: 12, border: `1px solid ${COLORS.border}`, cursor: "crosshair", touchAction: "none", maxWidth: "100%", display: "block" };
+const descStyle = { color: COLORS.textDim, margin: "0 0 12px", fontSize: 14, lineHeight: 1.7 };
+const rowStyle = { display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap" };
+function btnStyle(color) {
+  return { background: color + "14", color, border: `1.5px solid ${color}44`, borderRadius: 8, padding: "6px 14px", fontSize: 13, cursor: "pointer", fontWeight: 600, transition: "all 0.15s" };
+}
+function GridBg({ w, h }) {
+  const lines = [];
+  for (let x = 0; x <= w; x += GRID) lines.push(/* @__PURE__ */ React.createElement("line", { key: "v" + x, x1: x, y1: 0, x2: x, y2: h, stroke: COLORS.gridLine, strokeWidth: 0.5 }));
+  for (let y = 0; y <= h; y += GRID) lines.push(/* @__PURE__ */ React.createElement("line", { key: "h" + y, x1: 0, y1: y, x2: w, y2: y, stroke: COLORS.gridLine, strokeWidth: 0.5 }));
+  return /* @__PURE__ */ React.createElement("g", null, lines);
+}
+function getPos(e, ref, W) {
+  const r = ref.current.getBoundingClientRect();
+  const sx = W / r.width;
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+  return [(clientX - r.left) * sx, (clientY - r.top) * sx];
+}
+function DrawAndComplete() {
+  const ref = useRef(null);
+  const [points, setPoints] = useState([]);
+  const [drawing, setDrawing] = useState(false);
+  const [axisAngle, setAxisAngle] = useState(90);
+  const [showSym, setShowSym] = useState(false);
+  const [strokes, setStrokes] = useState([]);
+  const W = 600, H = 440, cx = 300, cy = 220;
+  const reflect = (px, py) => {
+    const rad = axisAngle * Math.PI / 180;
+    const dx = px - cx, dy = py - cy;
+    return [cx + dx * Math.cos(2 * rad) + dy * Math.sin(2 * rad), cy + dx * Math.sin(2 * rad) - dy * Math.cos(2 * rad)];
+  };
+  const down = (e) => {
+    e.preventDefault();
+    setDrawing(true);
+    setShowSym(false);
+    setPoints([getPos(e, ref, W)]);
+  };
+  const move = (e) => {
+    e.preventDefault();
+    if (!drawing) return;
+    setPoints((p) => [...p, getPos(e, ref, W)]);
+  };
+  const up = () => {
+    if (points.length > 1) setStrokes((s) => [...s, points]);
+    setPoints([]);
+    setDrawing(false);
+  };
+  const all = drawing ? [...strokes, points] : strokes;
+  const ar = axisAngle * Math.PI / 180;
+  const ax1 = cx + Math.cos(ar) * 300, ay1 = cy + Math.sin(ar) * 300;
+  const ax2 = cx - Math.cos(ar) * 300, ay2 = cy - Math.sin(ar) * 300;
+  return /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("p", { style: descStyle }, "\u5728\u756B\u5E03\u4E0A\u81EA\u7531\u7E6A\u5716\uFF0C\u6309\u4E0B\u300C\u986F\u793A\u5C0D\u7A31\u300D\u770B\u770B\u4F60\u7684\u5716\u6848\u6CBF\u5C0D\u7A31\u8EF8\u7FFB\u6298\u5F8C\u7684\u6A23\u5B50\u3002", /* @__PURE__ */ React.createElement("br", null), "\u8ABF\u6574\u5C0D\u7A31\u8EF8\u89D2\u5EA6\uFF0C\u89C0\u5BDF\u4E0D\u540C\u65B9\u5411\u7684\u7DDA\u5C0D\u7A31\u6548\u679C\u3002"), /* @__PURE__ */ React.createElement("div", { style: rowStyle }, /* @__PURE__ */ React.createElement("label", { style: { color: COLORS.textDim, fontSize: 13 } }, "\u5C0D\u7A31\u8EF8\u89D2\u5EA6\uFF1A", /* @__PURE__ */ React.createElement(
+    "input",
+    {
+      type: "range",
+      min: 0,
+      max: 180,
+      value: axisAngle,
+      onChange: (e) => {
+        setAxisAngle(+e.target.value);
+        setShowSym(false);
+      },
+      style: { width: 120, verticalAlign: "middle", accentColor: COLORS.symLine }
+    }
+  ), /* @__PURE__ */ React.createElement("span", { style: { color: COLORS.symLine, fontWeight: 700, marginLeft: 4 } }, axisAngle, "\xB0")), /* @__PURE__ */ React.createElement("button", { onClick: () => setShowSym(true), style: btnStyle(COLORS.accent) }, "\u2728 \u986F\u793A\u5C0D\u7A31"), /* @__PURE__ */ React.createElement("button", { onClick: () => {
+    setStrokes([]);
+    setPoints([]);
+    setShowSym(false);
+  }, style: btnStyle(COLORS.warm) }, "\u{1F5D1} \u6E05\u9664")), /* @__PURE__ */ React.createElement(
+    "svg",
+    {
+      ref,
+      width: W,
+      height: H,
+      viewBox: `0 0 ${W} ${H}`,
+      style: svgStyle,
+      onMouseDown: down,
+      onMouseMove: move,
+      onMouseUp: up,
+      onMouseLeave: up,
+      onTouchStart: down,
+      onTouchMove: move,
+      onTouchEnd: up
+    },
+    /* @__PURE__ */ React.createElement(GridBg, { w: W, h: H }),
+    /* @__PURE__ */ React.createElement("line", { x1: ax1, y1: ay1, x2: ax2, y2: ay2, stroke: COLORS.symLine, strokeWidth: 2.5, strokeDasharray: "8 4", opacity: 0.6 }),
+    /* @__PURE__ */ React.createElement("text", { x: ax1 + 6, y: ay1 - 6, fill: COLORS.symLine, fontSize: 11, fontWeight: 700 }, "\u5C0D\u7A31\u8EF8"),
+    all.map((s, i) => /* @__PURE__ */ React.createElement("polyline", { key: i, points: s.map((p) => p.join(",")).join(" "), fill: "none", stroke: COLORS.accent, strokeWidth: 3, strokeLinecap: "round", strokeLinejoin: "round" })),
+    showSym && all.map((s, i) => /* @__PURE__ */ React.createElement(
+      "polyline",
+      {
+        key: "r" + i,
+        points: s.map((p) => reflect(p[0], p[1]).join(",")).join(" "),
+        fill: "none",
+        stroke: COLORS.warm,
+        strokeWidth: 3,
+        strokeLinecap: "round",
+        strokeLinejoin: "round",
+        opacity: 0.8
+      },
+      /* @__PURE__ */ React.createElement("animate", { attributeName: "opacity", from: "0", to: "0.8", dur: "0.6s", fill: "freeze" })
+    ))
+  ), showSym && /* @__PURE__ */ React.createElement("p", { style: { color: COLORS.warm, fontSize: 13, marginTop: 8 } }, "\u{1F4A1} \u7D05\u8272\u7DDA\u689D\u662F\u4F60\u7684\u5716\u6848\u6CBF\u5C0D\u7A31\u8EF8\u7FFB\u6298\u5F8C\u7684\u7D50\u679C\u3002\u5169\u5074\u5408\u5728\u4E00\u8D77\u5C31\u662F\u4E00\u500B\u7DDA\u5C0D\u7A31\u5716\u5F62\uFF01"));
+}
+const FOLD_SHAPES = [
+  { name: "\u4E09\u89D2\u5F62", pts: [[300, 80], [180, 360], [420, 360]], axes: [
+    { deg: 90, label: "\u76F4\u7DDA \u2460\uFF08\u5782\u76F4\uFF09" },
+    { deg: 0, label: "\u76F4\u7DDA \u2461\uFF08\u6C34\u5E73\uFF09" },
+    { deg: 55, label: "\u76F4\u7DDA \u2462\uFF08\u659C\u7DDA\uFF09" }
+  ] },
+  { name: "\u611B\u5FC3", pts: (() => {
+    const p = [];
+    for (let t = 0; t <= Math.PI * 2; t += 0.1) {
+      p.push([300 + 160 * Math.pow(Math.sin(t), 3), 220 - (130 * Math.cos(t) - 50 * Math.cos(2 * t) - 20 * Math.cos(3 * t) - 10 * Math.cos(4 * t))]);
+    }
+    return p;
+  })(), axes: [
+    { deg: 90, label: "\u76F4\u7DDA \u2460\uFF08\u5782\u76F4\uFF09" },
+    { deg: 0, label: "\u76F4\u7DDA \u2461\uFF08\u6C34\u5E73\uFF09" },
+    { deg: 135, label: "\u76F4\u7DDA \u2462\uFF08\u659C\u7DDA\uFF09" }
+  ] },
+  { name: "\u7BAD\u982D", pts: [[300, 60], [440, 200], [370, 200], [370, 380], [230, 380], [230, 200], [160, 200]], axes: [
+    { deg: 90, label: "\u76F4\u7DDA \u2460\uFF08\u5782\u76F4\uFF09" },
+    { deg: 0, label: "\u76F4\u7DDA \u2461\uFF08\u6C34\u5E73\uFF09" },
+    { deg: 45, label: "\u76F4\u7DDA \u2462\uFF08\u659C\u7DDA\uFF09" }
+  ] },
+  { name: "\u9577\u65B9\u5F62", pts: [[160, 120], [440, 120], [440, 320], [160, 320]], axes: [
+    { deg: 90, label: "\u76F4\u7DDA \u2460\uFF08\u5782\u76F4\uFF09" },
+    { deg: 0, label: "\u76F4\u7DDA \u2461\uFF08\u6C34\u5E73\uFF09" },
+    { deg: Math.round(Math.atan2(200, 280) * 180 / Math.PI), label: "\u76F4\u7DDA \u2462\uFF08\u5C0D\u89D2\u7DDA\uFF09" }
+  ] }
+];
+function clipPoly(pts, inside) {
+  if (!pts.length) return [];
+  let out = [];
+  for (let i = 0; i < pts.length; i++) {
+    const c = pts[i], n = pts[(i + 1) % pts.length];
+    const ci = inside(c), ni = inside(n);
+    if (ci) out.push(c);
+    if (ci !== ni) {
+      let a = 0, b = 1;
+      for (let j = 0; j < 20; j++) {
+        const m = (a + b) / 2;
+        if (inside([c[0] + (n[0] - c[0]) * m, c[1] + (n[1] - c[1]) * m]) === ci) a = m;
+        else b = m;
+      }
+      const t = (a + b) / 2;
+      out.push([c[0] + (n[0] - c[0]) * t, c[1] + (n[1] - c[1]) * t]);
+    }
+  }
+  return out;
+}
+function reflectAcross(px, py, cx, cy, theta) {
+  const dx = px - cx, dy = py - cy;
+  const c2 = Math.cos(2 * theta), s2 = Math.sin(2 * theta);
+  return [cx + dx * c2 + dy * s2, cy + dx * s2 - dy * c2];
+}
+function checkSymmetry(pts, cx, cy, theta) {
+  return pts.every(([x, y]) => {
+    const [rx, ry] = reflectAcross(x, y, cx, cy, theta);
+    return pts.some(([a, b]) => Math.hypot(a - rx, b - ry) < 8);
+  });
+}
+function FoldSimulator() {
+  const [si, setSi] = useState(0);
+  const [ai, setAi] = useState(0);
+  const [fp, setFp] = useState(0);
+  const [anim, setAnim] = useState(false);
+  const [guess, setGuess] = useState(null);
+  const [verified, setVerified] = useState(false);
+  const aRef = useRef(null);
+  const W = 600, H = 440, cx = 300, cy = 220;
+  const s = FOLD_SHAPES[si];
+  const axis = s.axes[ai];
+  const theta = axis.deg * Math.PI / 180;
+  const nx = -Math.sin(theta), ny = Math.cos(theta);
+  const dot = ([px, py]) => (px - cx) * nx + (py - cy) * ny;
+  const clipPos = (pts) => clipPoly(pts, (p) => dot(p) >= -0.5);
+  const clipNeg = (pts) => clipPoly(pts, (p) => dot(p) <= 0.5);
+  const refl = ([x, y]) => reflectAcross(x, y, cx, cy, theta);
+  const lerp = ([x, y], p) => {
+    const [rx, ry] = refl([x, y]);
+    return [x + (rx - x) * p, y + (ry - y) * p];
+  };
+  const go = () => {
+    if (anim) return;
+    setAnim(true);
+    setVerified(true);
+    setFp(0);
+    let st = null;
+    const step = (ts) => {
+      if (!st) st = ts;
+      const p = Math.min((ts - st) / 1500, 1);
+      setFp(p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2);
+      if (p < 1) aRef.current = requestAnimationFrame(step);
+      else setAnim(false);
+    };
+    aRef.current = requestAnimationFrame(step);
+  };
+  const resetAxis = () => {
+    if (aRef.current) cancelAnimationFrame(aRef.current);
+    setAnim(false);
+    setFp(0);
+    setGuess(null);
+    setVerified(false);
+  };
+  const switchShape = (i) => {
+    setSi(i);
+    setAi(0);
+    resetAxis();
+  };
+  const switchAxis = (i) => {
+    setAi(i);
+    resetAxis();
+  };
+  useEffect(() => () => {
+    if (aRef.current) cancelAnimationFrame(aRef.current);
+  }, []);
+  const stayHalf = clipPos(s.pts);
+  const foldHalf = clipNeg(s.pts).map((p) => lerp(p, fp));
+  const toP = (pts) => pts.length < 2 ? "" : pts.map((p, i) => `${i ? "L" : "M"}${p[0]},${p[1]}`).join(" ") + "Z";
+  const isSym = checkSymmetry(s.pts, cx, cy, theta);
+  const guessCorrect = guess === (isSym ? "yes" : "no");
+  const axLen = 320;
+  const lx1 = cx + Math.cos(theta) * axLen, ly1 = cy + Math.sin(theta) * axLen;
+  const lx2 = cx - Math.cos(theta) * axLen, ly2 = cy - Math.sin(theta) * axLen;
+  const axisColors = ["#c026d3", "#e67e22", "#2980b9"];
+  const axColor = axisColors[ai];
+  return /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("p", { style: descStyle }, "\u6BCF\u500B\u5716\u5F62\u6709\u4E09\u689D\u4E0D\u540C\u65B9\u5411\u7684\u76F4\u7DDA\uFF0C\u5148\u731C\u731C\u770B\u6CBF\u8457\u9019\u689D\u76F4\u7DDA\u7FFB\u6298\u5F8C\u5169\u908A\u6703\u4E0D\u6703\u91CD\u5408\uFF0C\u518D\u6309\u300C\u7FFB\u6298\u9A57\u8B49\u300D\u78BA\u8A8D\uFF01\u53EA\u6709\u7FFB\u6298\u6703\u91CD\u5408\u7684\u76F4\u7DDA\uFF0C\u624D\u662F\u5C0D\u7A31\u8EF8\u3002"), /* @__PURE__ */ React.createElement("div", { style: rowStyle }, FOLD_SHAPES.map((sh, i) => /* @__PURE__ */ React.createElement("button", { key: i, onClick: () => switchShape(i), style: { ...btnStyle(i === si ? COLORS.accent : COLORS.textDim), opacity: i === si ? 1 : 0.5 } }, sh.name))), /* @__PURE__ */ React.createElement("div", { style: { ...rowStyle, marginBottom: 8 } }, s.axes.map((ax, i) => /* @__PURE__ */ React.createElement("button", { key: i, onClick: () => switchAxis(i), style: {
+    ...btnStyle(i === ai ? axisColors[i] : COLORS.textDim),
+    opacity: i === ai ? 1 : 0.5,
+    borderColor: i === ai ? axisColors[i] + "88" : COLORS.textDim + "44"
+  } }, ax.label))), /* @__PURE__ */ React.createElement("div", { style: {
+    background: guess ? verified ? guessCorrect ? "#f0fdf4" : "#fef2f2" : "#eff6ff" : "#fefce8",
+    border: `1.5px solid ${guess ? verified ? guessCorrect ? "#86efac" : "#fca5a5" : "#93c5fd" : "#fde68a"}`,
+    borderRadius: 12,
+    padding: "14px 18px",
+    marginBottom: 14
+  } }, /* @__PURE__ */ React.createElement("p", { style: { color: COLORS.text, fontSize: 14, fontWeight: 600, marginBottom: 10 } }, "\u{1F914} \u9019\u500B", s.name, "\u6CBF\u8457\u300C", axis.label, "\u300D\u7FFB\u6298\u5F8C\uFF0C\u5169\u908A\u6703\u5B8C\u5168\u91CD\u5408\u55CE\uFF1F\u9019\u689D\u76F4\u7DDA\u662F\u5C0D\u7A31\u8EF8\u55CE\uFF1F"), /* @__PURE__ */ React.createElement("div", { style: { display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" } }, /* @__PURE__ */ React.createElement(
+    "button",
+    {
+      onClick: () => {
+        if (!verified) setGuess("yes");
+      },
+      style: {
+        ...btnStyle(guess === "yes" ? COLORS.accent : COLORS.textDim),
+        opacity: guess === "yes" ? 1 : guess && !verified ? 0.4 : 0.7,
+        padding: "8px 18px",
+        fontSize: 14,
+        background: guess === "yes" ? COLORS.accent + "22" : "transparent",
+        pointerEvents: verified ? "none" : "auto"
+      }
+    },
+    "\u2B55 \u6703\u91CD\u5408"
+  ), /* @__PURE__ */ React.createElement(
+    "button",
+    {
+      onClick: () => {
+        if (!verified) setGuess("no");
+      },
+      style: {
+        ...btnStyle(guess === "no" ? COLORS.warm : COLORS.textDim),
+        opacity: guess === "no" ? 1 : guess && !verified ? 0.4 : 0.7,
+        padding: "8px 18px",
+        fontSize: 14,
+        background: guess === "no" ? COLORS.warm + "22" : "transparent",
+        pointerEvents: verified ? "none" : "auto"
+      }
+    },
+    "\u274C \u4E0D\u6703\u91CD\u5408"
+  ), guess && !verified && /* @__PURE__ */ React.createElement("button", { onClick: go, disabled: anim, style: { ...btnStyle(COLORS.blue), padding: "8px 18px", fontSize: 14 } }, "\u{1F504} \u7FFB\u6298\u9A57\u8B49"), verified && /* @__PURE__ */ React.createElement("button", { onClick: resetAxis, style: { ...btnStyle(COLORS.textDim), padding: "8px 14px", fontSize: 13 } }, "\u21A9 \u91CD\u8A66\u6B64\u7DDA")), !guess && /* @__PURE__ */ React.createElement("p", { style: { color: COLORS.yellow, fontSize: 12, marginTop: 8 } }, "\u{1F446} \u8ACB\u5148\u9078\u64C7\u4F60\u7684\u7B54\u6848"), guess && !verified && /* @__PURE__ */ React.createElement("p", { style: { color: COLORS.blue, fontSize: 12, marginTop: 8 } }, "\u{1F446} \u9078\u597D\u4E86\u5C31\u6309\u300C\u7FFB\u6298\u9A57\u8B49\u300D\u4F86\u78BA\u8A8D\u5427\uFF01")), /* @__PURE__ */ React.createElement("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, style: svgStyle }, /* @__PURE__ */ React.createElement(GridBg, { w: W, h: H }), s.axes.map((ax2, i) => {
+    const t2 = ax2.deg * Math.PI / 180;
+    const x1 = cx + Math.cos(t2) * axLen, y1 = cy + Math.sin(t2) * axLen;
+    const x2 = cx - Math.cos(t2) * axLen, y2 = cy - Math.sin(t2) * axLen;
+    return /* @__PURE__ */ React.createElement(
+      "line",
+      {
+        key: i,
+        x1,
+        y1,
+        x2,
+        y2,
+        stroke: axisColors[i],
+        strokeWidth: i === ai ? 2.5 : 1.2,
+        strokeDasharray: i === ai ? "8 4" : "4 4",
+        opacity: i === ai ? 0.8 : 0.25
+      }
+    );
+  }), /* @__PURE__ */ React.createElement(
+    "text",
+    {
+      x: lx1 > cx ? lx1 - 60 : lx1 + 4,
+      y: ly1 < cy ? ly1 + 16 : ly1 - 6,
+      fill: axColor,
+      fontSize: 11,
+      fontWeight: 700
+    },
+    axis.label
+  ), stayHalf.length > 2 && /* @__PURE__ */ React.createElement("path", { d: toP(stayHalf), fill: COLORS.accentDim, stroke: COLORS.accent, strokeWidth: 2.5 }), foldHalf.length > 2 && /* @__PURE__ */ React.createElement("path", { d: toP(foldHalf), fill: COLORS.blueDim, stroke: COLORS.blue, strokeWidth: 2.5, opacity: 0.75 })), fp >= 1 && verified && /* @__PURE__ */ React.createElement("div", { style: {
+    marginTop: 10,
+    padding: "12px 16px",
+    borderRadius: 10,
+    background: guessCorrect ? "#f0fdf4" : "#fef2f2",
+    border: `1.5px solid ${guessCorrect ? "#86efac" : "#fca5a5"}`
+  } }, /* @__PURE__ */ React.createElement("p", { style: { color: guessCorrect ? COLORS.accent : COLORS.warm, fontSize: 15, fontWeight: 700, marginBottom: 4 } }, guessCorrect ? "\u{1F389} \u731C\u5C0D\u4E86\uFF01" : "\u{1F62E} \u7B54\u6848\u548C\u4F60\u60F3\u7684\u4E0D\u4E00\u6A23\uFF01"), /* @__PURE__ */ React.createElement("p", { style: { color: COLORS.text, fontSize: 14 } }, isSym ? `\u2705 \u6CBF\u300C${axis.label}\u300D\u7FFB\u6298\u5F8C\u5B8C\u5168\u91CD\u5408\uFF01\u6240\u4EE5\u9019\u689D\u76F4\u7DDA\u662F${s.name}\u7684\u300C\u5C0D\u7A31\u8EF8\u300D\u3002` : `\u274C \u6CBF\u300C${axis.label}\u300D\u7FFB\u6298\u5F8C\u6C92\u6709\u91CD\u5408\uFF01\u6240\u4EE5\u9019\u689D\u76F4\u7DDA\u4E0D\u662F\u5C0D\u7A31\u8EF8\u3002`)));
+}
+const AXIS_SHAPES = [
+  { name: "\u6B63\u65B9\u5F62", pts: [[200, 120], [400, 120], [400, 320], [200, 320]], axes: 4 },
+  { name: "\u7B49\u8170\u4E09\u89D2\u5F62", pts: [[300, 80], [180, 360], [420, 360]], axes: 1 },
+  { name: "\u6B63\u516D\u908A\u5F62", pts: (() => {
+    const p = [];
+    for (let i = 0; i < 6; i++) {
+      const a = Math.PI / 3 * i - Math.PI / 2;
+      p.push([300 + 140 * Math.cos(a), 220 + 140 * Math.sin(a)]);
+    }
+    return p;
+  })(), axes: 6 },
+  { name: "\u9577\u65B9\u5F62", pts: [[150, 140], [450, 140], [450, 300], [150, 300]], axes: 2 }
+];
+function FindAxis() {
+  const [si, setSi] = useState(0);
+  const [ls, setLs] = useState(null);
+  const [le, setLe] = useState(null);
+  const [found, setFound] = useState([]);
+  const [fb, setFb] = useState("");
+  const ref = useRef(null);
+  const W = 600, H = 440;
+  const sh = AXIS_SHAPES[si];
+  const check = (x1, y1, x2, y2) => {
+    const mx = (x1 + x2) / 2, my = (y1 + y2) / 2, a = Math.atan2(y2 - y1, x2 - x1);
+    const rp = ([px, py]) => {
+      const dx = px - mx, dy = py - my;
+      return [mx + dx * Math.cos(2 * a) + dy * Math.sin(2 * a), my + dx * Math.sin(2 * a) - dy * Math.cos(2 * a)];
+    };
+    return sh.pts.every((pt) => {
+      const [rx, ry] = rp(pt);
+      return sh.pts.some(([a2, b]) => Math.hypot(a2 - rx, b - ry) < 15);
+    });
+  };
+  const down = (e) => {
+    e.preventDefault();
+    setLs(getPos(e, ref, W));
+    setLe(null);
+    setFb("");
+  };
+  const move = (e) => {
+    e.preventDefault();
+    if (ls) setLe(getPos(e, ref, W));
+  };
+  const up = () => {
+    if (ls && le) {
+      if (check(ls[0], ls[1], le[0], le[1])) {
+        const dup = found.some(([a, b]) => Math.abs(Math.sin(Math.atan2(b[1] - a[1], b[0] - a[0]) - Math.atan2(le[1] - ls[1], le[0] - ls[0]))) < 0.15);
+        if (!dup) {
+          setFound((f) => [...f, [ls, le]]);
+          setFb("\u2705 \u627E\u5230\u4E00\u689D\u5C0D\u7A31\u8EF8\uFF01");
+        } else setFb("\u26A0\uFE0F \u9019\u689D\u5DF2\u627E\u904E\u4E86\uFF01");
+      } else setFb("\u274C \u9019\u4E0D\u662F\u5C0D\u7A31\u8EF8\u3002");
+    }
+    setLs(null);
+    setLe(null);
+  };
+  const toP = (pts) => pts.map((p, i) => `${i ? "L" : "M"}${p[0]},${p[1]}`).join(" ") + "Z";
+  return /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("p", { style: descStyle }, "\u5728\u5716\u5F62\u4E0A\u62D6\u66F3\u756B\u7DDA\uFF0C\u627E\u51FA\u6240\u6709\u7684\u5C0D\u7A31\u8EF8\u3002\u6CBF\u8457\u5C0D\u7A31\u8EF8\u7FFB\u6298\uFF0C\u5169\u908A\u8981\u5B8C\u5168\u91CD\u5408\uFF01"), /* @__PURE__ */ React.createElement("div", { style: { ...rowStyle, alignItems: "center" } }, AXIS_SHAPES.map((s, i) => /* @__PURE__ */ React.createElement("button", { key: i, onClick: () => {
+    setSi(i);
+    setFound([]);
+    setFb("");
+  }, style: { ...btnStyle(i === si ? COLORS.accent : COLORS.textDim), opacity: i === si ? 1 : 0.5 } }, s.name)), /* @__PURE__ */ React.createElement("span", { style: { color: COLORS.textDim, fontSize: 13, marginLeft: 8 } }, "\u5DF2\u627E\u5230\uFF1A", /* @__PURE__ */ React.createElement("b", { style: { color: COLORS.accent } }, found.length), " / ", sh.axes, " \u689D")), /* @__PURE__ */ React.createElement(
+    "svg",
+    {
+      ref,
+      width: W,
+      height: H,
+      viewBox: `0 0 ${W} ${H}`,
+      style: svgStyle,
+      onMouseDown: down,
+      onMouseMove: move,
+      onMouseUp: up,
+      onMouseLeave: up,
+      onTouchStart: down,
+      onTouchMove: move,
+      onTouchEnd: up
+    },
+    /* @__PURE__ */ React.createElement(GridBg, { w: W, h: H }),
+    /* @__PURE__ */ React.createElement("path", { d: toP(sh.pts), fill: COLORS.accentDim, stroke: COLORS.accent, strokeWidth: 2.5 }),
+    found.map(([a, b], i) => /* @__PURE__ */ React.createElement("line", { key: i, x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: COLORS.symLine, strokeWidth: 2.5, strokeDasharray: "6 3" })),
+    ls && le && /* @__PURE__ */ React.createElement("line", { x1: ls[0], y1: ls[1], x2: le[0], y2: le[1], stroke: COLORS.yellow, strokeWidth: 2, strokeDasharray: "4 3", opacity: 0.7 })
+  ), fb && /* @__PURE__ */ React.createElement("p", { style: { color: fb[0] === "\u2705" ? COLORS.accent : fb[0] === "\u274C" ? COLORS.warm : COLORS.yellow, fontSize: 14, marginTop: 8 } }, fb), found.length === sh.axes && /* @__PURE__ */ React.createElement("p", { style: { color: COLORS.accent, fontSize: 14, marginTop: 4, fontWeight: 700 } }, "\u{1F389} \u592A\u68D2\u4E86\uFF01\u4F60\u627E\u5230\u4E86", sh.name, "\u7684\u6240\u6709 ", sh.axes, " \u689D\u5C0D\u7A31\u8EF8\uFF01"));
+}
+const CHALLENGES = [
+  // ── 垂直對稱軸，左→右 ──
+  {
+    label: "\u2460 \u88DC\u53F3",
+    desc: "\u5782\u76F4\u5C0D\u7A31\u8EF8\uFF0C\u5DE6\u908A\u5DF2\u756B\u597D \u2192 \u88DC\u53F3\u908A",
+    axis: "v",
+    given: "left",
+    pts: [[300, 60], [180, 140], [120, 280], [180, 380], [300, 380]]
+  },
+  // like uploaded image
+  {
+    label: "\u2461 \u88DC\u53F3",
+    desc: "\u5782\u76F4\u5C0D\u7A31\u8EF8\uFF0C\u5DE6\u908A\u5DF2\u756B\u597D \u2192 \u88DC\u53F3\u908A",
+    axis: "v",
+    given: "left",
+    pts: [[300, 40], [200, 100], [160, 220], [200, 340], [300, 400]]
+  },
+  {
+    label: "\u2462 \u88DC\u53F3",
+    desc: "\u6709\u51F9\u89D2\u7684\u5716\u5F62\uFF0C\u6CE8\u610F\u8F49\u6298",
+    axis: "v",
+    given: "left",
+    pts: [[300, 60], [240, 60], [160, 160], [220, 220], [140, 320], [240, 380], [300, 380]]
+  },
+  // ── 垂直對稱軸，右→左 ──
+  {
+    label: "\u2463 \u88DC\u5DE6",
+    desc: "\u5782\u76F4\u5C0D\u7A31\u8EF8\uFF0C\u53F3\u908A\u5DF2\u756B\u597D \u2192 \u88DC\u5DE6\u908A",
+    axis: "v",
+    given: "right",
+    pts: [[300, 80], [420, 160], [460, 280], [380, 380], [300, 380]]
+  },
+  {
+    label: "\u2464 \u88DC\u5DE6",
+    desc: "\u5782\u76F4\u5C0D\u7A31\u8EF8\uFF0C\u53F3\u908A\u5DF2\u756B\u597D \u2192 \u88DC\u5DE6\u908A",
+    axis: "v",
+    given: "right",
+    pts: [[300, 40], [380, 100], [440, 200], [400, 300], [440, 360], [300, 400]]
+  },
+  // ── 水平對稱軸，上→下 ──
+  {
+    label: "\u2465 \u88DC\u4E0B",
+    desc: "\u6C34\u5E73\u5C0D\u7A31\u8EF8\uFF0C\u4E0A\u65B9\u5DF2\u756B\u597D \u2192 \u88DC\u4E0B\u65B9",
+    axis: "h",
+    given: "top",
+    pts: [[80, 220], [120, 120], [240, 60], [360, 100], [480, 220]]
+  },
+  {
+    label: "\u2466 \u88DC\u4E0B",
+    desc: "\u6C34\u5E73\u5C0D\u7A31\u8EF8\uFF0C\u4E0A\u65B9\u5DF2\u756B\u597D \u2192 \u88DC\u4E0B\u65B9",
+    axis: "h",
+    given: "top",
+    pts: [[60, 220], [140, 140], [220, 220], [300, 80], [380, 220], [460, 160], [540, 220]]
+  },
+  // ── 水平對稱軸，下→上 ──
+  {
+    label: "\u2467 \u88DC\u4E0A",
+    desc: "\u6C34\u5E73\u5C0D\u7A31\u8EF8\uFF0C\u4E0B\u65B9\u5DF2\u756B\u597D \u2192 \u88DC\u4E0A\u65B9",
+    axis: "h",
+    given: "bottom",
+    pts: [[80, 220], [160, 320], [300, 400], [440, 320], [520, 220]]
+  },
+  {
+    label: "\u2468 \u88DC\u4E0A",
+    desc: "\u6C34\u5E73\u5C0D\u7A31\u8EF8\uFF0C\u4E0B\u65B9\u5DF2\u756B\u597D \u2192 \u88DC\u4E0A\u65B9",
+    axis: "h",
+    given: "bottom",
+    pts: [[60, 220], [140, 300], [260, 220], [340, 360], [440, 280], [540, 220]]
+  },
+  // ── 進階混合 ──
+  {
+    label: "\u2469 \u7BAD\u982D",
+    desc: "\u5782\u76F4\u5C0D\u7A31\u8EF8\uFF0C\u5DE6\u534A\u7BAD\u982D \u2192 \u88DC\u53F3\u908A",
+    axis: "v",
+    given: "left",
+    pts: [[300, 40], [160, 200], [220, 200], [220, 380], [300, 380]]
+  },
+  {
+    label: "\u246A \u9583\u96FB",
+    desc: "\u5782\u76F4\u5C0D\u7A31\u8EF8\uFF0C\u92F8\u9F52\u5716\u5F62",
+    axis: "v",
+    given: "left",
+    pts: [[300, 40], [240, 120], [280, 180], [200, 260], [260, 340], [300, 400]]
+  },
+  {
+    label: "\u246B \u7687\u51A0",
+    desc: "\u6C34\u5E73\u5C0D\u7A31\u8EF8\uFF0C\u8907\u96DC\u5716\u5F62",
+    axis: "h",
+    given: "top",
+    pts: [[40, 220], [100, 100], [180, 180], [300, 40], [420, 180], [500, 100], [560, 220]]
+  }
+];
+function SymmetryPointChallenge() {
+  const W = 600, H = 440, VCX = 300, HCY = 220;
+  const [lv, setLv] = useState(0);
+  const ch = CHALLENGES[lv];
+  const isV = ch.axis === "v";
+  const reflect = ([x, y]) => isV ? [2 * VCX - x, y] : [x, 2 * HCY - y];
+  const ON_THRESH = 2;
+  const isOnAxis = ([x, y]) => isV ? Math.abs(x - VCX) < ON_THRESH : Math.abs(y - HCY) < ON_THRESH;
+  const allTarget = ch.pts.map(reflect);
+  const offIdx = ch.pts.map((_, i) => i).filter((i) => !isOnAxis(ch.pts[i]));
+  const onIdx = ch.pts.map((_, i) => i).filter((i) => isOnAxis(ch.pts[i]));
+  const targetDrag = offIdx.map((i) => allTarget[i]);
+  const constrain = ([nx, ny]) => [Math.max(10, Math.min(W - 10, nx)), Math.max(10, Math.min(H - 10, ny))];
+  const makeInit = (off, curCh, curIsV) => off.map((_, i) => {
+    if (curIsV) {
+      const bx = curCh.given === "left" ? VCX + 60 + i % 3 * 40 : VCX - 60 - i % 3 * 40;
+      return [Math.max(10, Math.min(W - 10, bx)), Math.max(10, Math.min(H - 10, 80 + i * 55))];
+    }
+    const by = curCh.given === "top" ? HCY + 40 + i % 3 * 35 : HCY - 40 - i % 3 * 35;
+    return [Math.max(10, Math.min(W - 10, 80 + i * 70)), Math.max(10, Math.min(H - 10, by))];
+  });
+  const [userPts, setUserPts] = useState(() => makeInit(offIdx, ch, isV));
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    const c = CHALLENGES[lv];
+    const v = c.axis === "v";
+    const oa = ([x, y]) => v ? Math.abs(x - VCX) < ON_THRESH : Math.abs(y - HCY) < ON_THRESH;
+    const off = c.pts.map((_, i) => i).filter((i) => !oa(c.pts[i]));
+    setUserPts(makeInit(off, c, v));
+    setShow(false);
+  }, [lv]);
+  const valid = userPts.length === offIdx.length;
+  const buildUserShape = () => {
+    if (!valid) return ch.pts.map(() => [VCX, HCY]);
+    let dragI = 0;
+    return ch.pts.map((_, i) => {
+      if (isOnAxis(ch.pts[i])) return ch.pts[i];
+      return userPts[dragI++];
+    });
+  };
+  const userShape = buildUserShape();
+  const drag = (dragIdx, e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const svg = e.target.closest("svg");
+    const r = svg.getBoundingClientRect();
+    const sx = W / r.width;
+    const sy = H / r.height;
+    const startClientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const startClientY = e.touches ? e.touches[0].clientY : e.clientY;
+    const startSvgX = (startClientX - r.left) * sx;
+    const startSvgY = (startClientY - r.top) * sy;
+    const pt = userPts[dragIdx];
+    const offX = pt[0] - startSvgX;
+    const offY = pt[1] - startSvgY;
+    const mv = (ev) => {
+      ev.preventDefault();
+      const rect = svg.getBoundingClientRect();
+      const scX = W / rect.width;
+      const scY = H / rect.height;
+      const cx2 = ev.touches ? ev.touches[0].clientX : ev.clientX;
+      const cy2 = ev.touches ? ev.touches[0].clientY : ev.clientY;
+      const rawX = (cx2 - rect.left) * scX + offX;
+      const rawY = (cy2 - rect.top) * scY + offY;
+      setUserPts((p) => {
+        const c = [...p];
+        c[dragIdx] = constrain([snap(rawX), snap(rawY)]);
+        return c;
+      });
+    };
+    const up = () => {
+      document.removeEventListener("mousemove", mv);
+      document.removeEventListener("mouseup", up);
+      document.removeEventListener("touchmove", mv);
+      document.removeEventListener("touchend", up);
+    };
+    document.addEventListener("mousemove", mv);
+    document.addEventListener("mouseup", up);
+    document.addEventListener("touchmove", mv, { passive: false });
+    document.addEventListener("touchend", up);
+  };
+  const ok = valid && userPts.every((p, i) => Math.hypot(p[0] - targetDrag[i][0], p[1] - targetDrag[i][1]) < 1);
+  const toP = (pts) => pts.map((p, i) => `${i ? "L" : "M"}${p[0]},${p[1]}`).join(" ") + "Z";
+  const sides = { left: "\u5DE6\u908A", right: "\u53F3\u908A", top: "\u4E0A\u65B9", bottom: "\u4E0B\u65B9" };
+  const opp = { left: "\u53F3\u908A", right: "\u5DE6\u908A", top: "\u4E0B\u65B9", bottom: "\u4E0A\u65B9" };
+  const distToAxis = ([x, y]) => isV ? Math.abs(x - VCX) / GRID : Math.abs(y - HCY) / GRID;
+  return /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("p", { style: descStyle }, ch.desc, /* @__PURE__ */ React.createElement("br", null), "\u{1F4A1} \u63D0\u793A\uFF1A\u5728\u5C0D\u7A31\u8EF8\u4E0A\u7684\u9EDE\u4E0D\u7528\u79FB\u52D5\u3002\u5176\u4ED6\u6BCF\u500B\u9EDE\u5230\u5C0D\u7A31\u8EF8\u7684\u8DDD\u96E2\uFF0C\u8981\u548C\u5B83\u5C0D\u61C9\u7684\u9EDE\u5230\u5C0D\u7A31\u8EF8\u7684\u8DDD\u96E2\u76F8\u7B49\uFF01"), /* @__PURE__ */ React.createElement("div", { style: { display: "flex", gap: 4, marginBottom: 10, flexWrap: "wrap" } }, CHALLENGES.map((c, i) => /* @__PURE__ */ React.createElement("button", { key: i, onClick: () => setLv(i), style: {
+    ...btnStyle(i === lv ? COLORS.accent : COLORS.textDim),
+    opacity: i === lv ? 1 : 0.45,
+    padding: "5px 8px",
+    fontSize: 11,
+    minWidth: 0
+  } }, c.label))), /* @__PURE__ */ React.createElement("div", { style: rowStyle }, /* @__PURE__ */ React.createElement("button", { onClick: () => setShow(true), style: btnStyle(COLORS.blue) }, "\u2705 \u6AA2\u67E5"), /* @__PURE__ */ React.createElement("button", { onClick: () => {
+    setUserPts(initPts());
+    setShow(false);
+  }, style: btnStyle(COLORS.warm) }, "\u21A9 \u91CD\u7F6E"), /* @__PURE__ */ React.createElement("span", { style: { color: COLORS.textDim, fontSize: 12, alignSelf: "center" } }, sides[ch.given], "\u5DF2\u756B\u597D \u2192 \u88DC", opp[ch.given])), /* @__PURE__ */ React.createElement("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, style: { ...svgStyle, touchAction: "none" } }, /* @__PURE__ */ React.createElement(GridBg, { w: W, h: H }), isV ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("line", { x1: VCX, y1: 0, x2: VCX, y2: H, stroke: COLORS.symLine, strokeWidth: 2.5, strokeDasharray: "8 4" }), /* @__PURE__ */ React.createElement("text", { x: VCX + 6, y: 18, fill: COLORS.symLine, fontSize: 11, fontWeight: 700 }, "\u5C0D\u7A31\u8EF8")) : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("line", { x1: 0, y1: HCY, x2: W, y2: HCY, stroke: COLORS.symLine, strokeWidth: 2.5, strokeDasharray: "8 4" }), /* @__PURE__ */ React.createElement("text", { x: W - 60, y: HCY - 8, fill: COLORS.symLine, fontSize: 11, fontWeight: 700 }, "\u5C0D\u7A31\u8EF8")), /* @__PURE__ */ React.createElement("path", { d: toP(ch.pts), fill: COLORS.accentDim, stroke: COLORS.accent, strokeWidth: 2.5 }), ch.pts.map(([x, y], i) => /* @__PURE__ */ React.createElement("circle", { key: "g" + i, cx: x, cy: y, r: 4.5, fill: COLORS.accent })), show && valid && offIdx.map((gi, di) => {
+    const [gx, gy] = ch.pts[gi];
+    const [ux, uy] = userPts[di];
+    return /* @__PURE__ */ React.createElement("line", { key: "conn" + di, x1: gx, y1: gy, x2: ux, y2: uy, stroke: COLORS.symLineDim, strokeWidth: 1, strokeDasharray: "3 3" });
+  }), valid && /* @__PURE__ */ React.createElement("path", { d: toP(userShape), fill: COLORS.blueDim, stroke: COLORS.blue, strokeWidth: 2, strokeDasharray: "5 3" }), onIdx.map((gi) => {
+    const [x, y] = ch.pts[gi];
+    return /* @__PURE__ */ React.createElement("circle", { key: "on" + gi, cx: x, cy: y, r: 5, fill: COLORS.symLine, opacity: 0.6 });
+  }), valid && userPts.map(([x, y], di) => /* @__PURE__ */ React.createElement(
+    "circle",
+    {
+      key: "u" + di,
+      cx: x,
+      cy: y,
+      r: 11,
+      fill: COLORS.blue,
+      stroke: "#fff",
+      strokeWidth: 2,
+      style: { cursor: "grab" },
+      onMouseDown: (e) => drag(di, e),
+      onTouchStart: (e) => drag(di, e)
+    }
+  )), show && valid && userPts.map(([x, y], di) => {
+    const [tx, ty] = targetDrag[di];
+    return Math.hypot(x - tx, y - ty) >= 1 ? /* @__PURE__ */ React.createElement("circle", { key: "h" + di, cx: tx, cy: ty, r: 7, fill: "none", stroke: COLORS.warm, strokeWidth: 2, strokeDasharray: "3 2" }) : null;
+  }), show && ok && valid && offIdx.map((gi, di) => {
+    const [gx, gy] = ch.pts[gi];
+    const [ux, uy] = userPts[di];
+    const dGiven = distToAxis([gx, gy]);
+    const dUser = distToAxis([ux, uy]);
+    const axPos = isV ? VCX : HCY;
+    return /* @__PURE__ */ React.createElement("g", { key: "dist" + di }, /* @__PURE__ */ React.createElement(
+      "line",
+      {
+        x1: gx,
+        y1: gy,
+        x2: isV ? axPos : gx,
+        y2: isV ? gy : axPos,
+        stroke: COLORS.accent,
+        strokeWidth: 1.5,
+        strokeDasharray: "4 2",
+        opacity: 0.6
+      }
+    ), /* @__PURE__ */ React.createElement(
+      "text",
+      {
+        x: isV ? (gx + axPos) / 2 : gx,
+        y: isV ? gy - 6 : (gy + axPos) / 2 - 4,
+        fill: COLORS.accent,
+        fontSize: 10,
+        fontWeight: 700,
+        textAnchor: "middle"
+      },
+      dGiven.toFixed(0),
+      "\u683C"
+    ), /* @__PURE__ */ React.createElement(
+      "line",
+      {
+        x1: ux,
+        y1: uy,
+        x2: isV ? axPos : ux,
+        y2: isV ? uy : axPos,
+        stroke: COLORS.blue,
+        strokeWidth: 1.5,
+        strokeDasharray: "4 2",
+        opacity: 0.6
+      }
+    ), /* @__PURE__ */ React.createElement(
+      "text",
+      {
+        x: isV ? (ux + axPos) / 2 : ux,
+        y: isV ? uy - 6 : (uy + axPos) / 2 - 4,
+        fill: COLORS.blue,
+        fontSize: 10,
+        fontWeight: 700,
+        textAnchor: "middle"
+      },
+      dUser.toFixed(0),
+      "\u683C"
+    ));
+  })), show && /* @__PURE__ */ React.createElement("p", { style: { color: ok ? COLORS.accent : COLORS.warm, fontSize: 14, marginTop: 8, fontWeight: 600 } }, ok ? "\u{1F389} \u5B8C\u5168\u6B63\u78BA\uFF01\u6BCF\u500B\u5C0D\u61C9\u9EDE\u5230\u5C0D\u7A31\u8EF8\u7684\u8DDD\u96E2\u90FD\u76F8\u7B49\uFF0C\u9019\u5C31\u662F\u7DDA\u5C0D\u7A31\u5716\u5F62\uFF01" : "\u{1F914} \u9084\u4E0D\u592A\u5C0D\uFF0C\u6CE8\u610F\u6BCF\u500B\u9EDE\u5230\u5C0D\u7A31\u8EF8\u7684\u8DDD\u96E2\u8981\u548C\u5C0D\u61C9\u9EDE\u76F8\u7B49\u3002\u7D05\u8272\u5713\u5708\u662F\u6B63\u78BA\u4F4D\u7F6E\u7684\u63D0\u793A\u3002"));
+}
+function ConceptCard() {
+  return /* @__PURE__ */ React.createElement("div", { style: { background: "#f0fdf4", borderRadius: 14, padding: "20px 24px", border: "1px solid #bbf7d0" } }, /* @__PURE__ */ React.createElement("h3", { style: { color: COLORS.accent, margin: "0 0 10px", fontSize: 18 } }, "\u{1F4D0} \u4EC0\u9EBC\u662F\u7DDA\u5C0D\u7A31\u5716\u5F62\uFF1F"), /* @__PURE__ */ React.createElement("p", { style: { color: COLORS.text, margin: 0, fontSize: 14, lineHeight: 1.9 } }, "\u4E00\u500B\u5716\u5F62\uFF0C\u5982\u679C\u6CBF\u8457\u67D0\u4E00\u689D\u76F4\u7DDA", /* @__PURE__ */ React.createElement("b", { style: { color: COLORS.symLine } }, "\u7FFB\u6298"), "\u5F8C\uFF0C \u6298\u904E\u53BB\u7684\u90E8\u5206\u80FD\u548C\u53E6\u4E00\u90E8\u5206", /* @__PURE__ */ React.createElement("b", { style: { color: COLORS.warm } }, "\u5B8C\u5168\u91CD\u5408"), "\uFF0C \u9019\u500B\u5716\u5F62\u5C31\u53EB\u505A", /* @__PURE__ */ React.createElement("b", { style: { color: COLORS.accent } }, "\u7DDA\u5C0D\u7A31\u5716\u5F62"), "\uFF0C \u9019\u689D\u76F4\u7DDA\u5C31\u662F\u5B83\u7684", /* @__PURE__ */ React.createElement("b", { style: { color: COLORS.symLine } }, "\u5C0D\u7A31\u8EF8"), "\u3002"), /* @__PURE__ */ React.createElement("p", { style: { color: COLORS.textDim, margin: "10px 0 0", fontSize: 13, background: "#fefce8", padding: "8px 12px", borderRadius: 8 } }, "\u26A0\uFE0F \u6CE8\u610F\uFF1A\u7DDA\u5C0D\u7A31\u662F\u300C\u7FFB\u6298\u91CD\u5408\u300D\uFF0C\u4E0D\u662F\u5DE6\u53F3\u93E1\u5C04\uFF01\u91CD\u9EDE\u5728\u65BC\u5716\u5F62\u672C\u8EAB\u7684\u6027\u8CEA\u3002"));
+}
+const TABS = [
+  { id: "concept", label: "\u{1F4D0} \u89C0\u5FF5" },
+  { id: "fold", label: "\u{1F504} \u7FFB\u6298\u9A57\u8B49" },
+  { id: "find", label: "\u{1F50D} \u627E\u5C0D\u7A31\u8EF8" },
+  { id: "challenge", label: "\u{1F3AF} \u5C0D\u7A31\u6311\u6230" },
+  { id: "draw", label: "\u270F\uFE0F \u7E6A\u5716\u5C0D\u7A31" }
+];
+function App() {
+  const [tab, setTab] = useState("concept");
+  return /* @__PURE__ */ React.createElement("div", { style: { minHeight: "100vh", background: COLORS.bg, color: COLORS.text, fontFamily: "'Noto Sans TC','Helvetica Neue',sans-serif" } }, /* @__PURE__ */ React.createElement("link", { href: "https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;600;700&display=swap", rel: "stylesheet" }), /* @__PURE__ */ React.createElement("div", { style: { maxWidth: 660, margin: "0 auto", padding: "20px 16px 40px" } }, /* @__PURE__ */ React.createElement("div", { style: { textAlign: "center", marginBottom: 24 } }, /* @__PURE__ */ React.createElement("h1", { style: { fontSize: 28, fontWeight: 700, margin: 0, color: COLORS.accent } }, "\u{1F4D0} \u7DDA\u5C0D\u7A31\u63A2\u7D22\u5BB6"), /* @__PURE__ */ React.createElement("p", { style: { color: COLORS.textDim, fontSize: 13, margin: "4px 0 0" } }, "\u900F\u904E\u7FFB\u6298\u3001\u7E6A\u5716\u3001\u6311\u6230\uFF0C\u611F\u53D7\u7DDA\u5C0D\u7A31\u5716\u5F62\u7684\u610F\u7FA9")), /* @__PURE__ */ React.createElement("div", { style: { display: "flex", gap: 4, marginBottom: 20, overflowX: "auto", background: COLORS.card, borderRadius: 12, padding: 4, border: `1px solid ${COLORS.border}` } }, TABS.map((t) => /* @__PURE__ */ React.createElement("button", { key: t.id, onClick: () => setTab(t.id), style: {
+    flex: 1,
+    minWidth: 72,
+    padding: "10px 6px",
+    fontSize: 12,
+    fontWeight: 600,
+    background: tab === t.id ? COLORS.accentDim : "transparent",
+    color: tab === t.id ? COLORS.accent : COLORS.textDim,
+    border: tab === t.id ? `1.5px solid ${COLORS.accent}55` : "1.5px solid transparent",
+    borderRadius: 10,
+    cursor: "pointer",
+    whiteSpace: "nowrap"
+  } }, t.label))), /* @__PURE__ */ React.createElement("div", { style: { background: COLORS.card, borderRadius: 16, padding: "20px 20px 24px", border: `1px solid ${COLORS.border}`, boxShadow: "0 1px 4px #0001" } }, tab === "concept" && /* @__PURE__ */ React.createElement(ConceptCard, null), tab === "fold" && /* @__PURE__ */ React.createElement(FoldSimulator, null), tab === "find" && /* @__PURE__ */ React.createElement(FindAxis, null), tab === "challenge" && /* @__PURE__ */ React.createElement(SymmetryPointChallenge, null), tab === "draw" && /* @__PURE__ */ React.createElement(DrawAndComplete, null))));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(App));
+</script></body></html>
